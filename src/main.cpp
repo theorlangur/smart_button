@@ -21,14 +21,18 @@
 #include "zb/zb_mem_cfg.hpp"
 #include <nrfzbmcpp/zcl/zbm_zcl_basic.hpp>
 #include <nrfzbmcpp/zcl/zbm_zcl_on_off.hpp>
+#include <nrfzbmcpp/zcl/zbm_zcl_power_config.hpp>
+#include <nrfzbmcpp/zcl/zbm_zcl_poll_ctrl.hpp>
+
+using namespace zbm::zcl::literals;
 
 constexpr bool kDebug = false;
 
 constexpr uint32_t kKeepAliveTimeout = 1000*60*30;//30min
 //constexpr zb_time_t kWakeUpDurationMS = 8 * 1000;
 
-//constexpr auto kInitialCheckInInterval = 30_min_to_qs;
-//constexpr auto kInitialLongPollInterval = 60_min_to_qs;//this has to be big in order for the device not to perform permanent parent requests
+constexpr auto kInitialCheckInInterval = 30_min_to_qs;
+constexpr auto kInitialLongPollInterval = 60_min_to_qs;//this has to be big in order for the device not to perform permanent parent requests
 
 /**********************************************************************/
 /* Zigbee Declarations and Definitions                                */
@@ -59,6 +63,8 @@ struct ep1_t
 {
     zbm::zcl::basic_names_t basic_attr;
     zbm::zcl::on_off_client_t on_off_client;
+    zbm::zcl::power_cfg_battery_info_t battery_info;
+    zbm::zcl::poll_ctrl_auto_t poll_ctrl;
 };
 
 struct ep2_t
@@ -90,6 +96,14 @@ static constinit device_ctx_t dev_ctx = zbm::const_init_device<device_ctx_t
 	    /*.manufacturer =*/ INIT_BASIC_MANUF_NAME,
 	    /*.model =*/ INIT_BASIC_MODEL_ID,
 	},
+	.poll_ctrl = {
+	    {//basic-auto
+		{//basic
+		    .check_in_interval = kInitialCheckInInterval,
+		    .long_poll_interval = kInitialLongPollInterval
+		}
+	    }
+	}
     },
     .ep2={
     }
@@ -117,7 +131,7 @@ void on_zigbee_start()
 {
     printk("on_zigbee_start\r\n");
     g_ZigbeeReady = true;
-    //TODO: configure poll-ctrl
+    configure_poll_control<{.ep = kEP, .callback_on_check_in = nullptr, .sleepy_end_device = true}>(dev_ctx.ep1.poll_ctrl);
 }
 
 /**@brief Zigbee stack event handler.
