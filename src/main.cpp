@@ -11,6 +11,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/settings/settings.h>
 #include <dk_buttons_and_leds.h>
+#include <zephyr/input/input.h>
 
 #include <ram_pwrdn.h>
 
@@ -22,6 +23,7 @@
 #include <nrfzbmcpp/zcl/zbm_zcl_basic.hpp>
 #include <nrfzbmcpp/zcl/zbm_zcl_on_off.hpp>
 #include <nrfzbmcpp/zcl/zbm_zcl_power_config.hpp>
+#include <nrfzbmcpp/zcl/zbm_zcl_power_config_tools.hpp>
 #include <nrfzbmcpp/zcl/zbm_zcl_poll_ctrl.hpp>
 
 using namespace zbm::zcl::literals;
@@ -47,10 +49,11 @@ static bool g_ZigbeeReady = false;
 
 
 /* Button used to enter the Bulb into the Identify mode. */
-#define IDENTIFY_MODE_BUTTON            DK_BTN2_MSK
+#define IDENTIFY_MODE_BUTTON            DK_BTN1_MSK
 
 /* Button to start Factory Reset */
 #define FACTORY_RESET_BUTTON IDENTIFY_MODE_BUTTON
+
 
 /* Device endpoint, used to receive light controlling commands. */
 constexpr int8_t kTX_POWER = 7;
@@ -81,8 +84,7 @@ struct device_ctx_t
 };
 
 //attribute shortcuts for template arguments
-constexpr auto kCmdOn  = ^^zbm::zcl::on_off_client_t::on;
-constexpr auto kCmdOff = ^^zbm::zcl::on_off_client_t::off;
+constexpr auto kCmdToggle  = ^^zbm::zcl::on_off_client_t::toggle;
 
 /* Zigbee device application context storage. */
 static constinit device_ctx_t dev_ctx = zbm::const_init_device<device_ctx_t
@@ -127,11 +129,37 @@ constinit static auto &zb_ep_aux = zb_ctx.ep<kAUX_EP>();
 //    return tools::BufferFormatter(str.name + 1, str.capacity());
 //}
 
+#define DT_SPEC_AND_COMMA(node_id, prop, idx) \
+	ADC_DT_SPEC_GET_BY_IDX(node_id, idx),
+
+static const struct adc_dt_spec adc_channels[] = {
+	DT_FOREACH_PROP_ELEM(DT_PATH(zephyr_user), io_channels,
+			     DT_SPEC_AND_COMMA)
+};
+
+static constinit auto g_Battery = zbm::zcl::make_battery_measurements_block<{
+    .maxBatteryVoltage = 3600,//mV
+    .minBatteryVoltage = 800,//mV
+    .with_regulators = false
+}>(zb_ep, adc_channels, nullptr);
+//constexpr zb_callback_t update_battery_state_zb = &decltype(g_Battery)::update_zb_callback;
+
+
+#define MAIN_BUTTON            DT_NODELABEL(main_button)
+
+#define EP1_CLICK INPUT_KEY_A
+#define EP2_CLICK INPUT_KEY_X
+
+void on_check_in(uint8_t)
+{
+    g_Battery.update();
+}
+
 void on_zigbee_start()
 {
     printk("on_zigbee_start\r\n");
     g_ZigbeeReady = true;
-    configure_poll_control<{.ep = kEP, .callback_on_check_in = nullptr, .sleepy_end_device = true}>(dev_ctx.ep1.poll_ctrl);
+    configure_poll_control<{.ep = kEP, .callback_on_check_in = on_check_in, .sleepy_end_device = true}>(dev_ctx.ep1.poll_ctrl);
 }
 
 /**@brief Zigbee stack event handler.
@@ -186,6 +214,28 @@ static void button_changed(uint32_t button_state, uint32_t has_changed)
     }
 }
 
+
+static void main_button_input_cb(struct input_event *evt, void *user_data)
+{
+    if (evt->sync == 0 || evt->value == 0) {
+	return;
+    }
+
+    switch(evt->code)
+    {
+	case EP1_CLICK://short press
+	    zigbee_schedule_callback([](uint8_t){ zb_ep.send_cmd<kCmdToggle>(); },0);
+	    break;
+	case EP2_CLICK://long press
+	    zigbee_schedule_callback([](uint8_t){ zb_ep_aux.send_cmd<kCmdToggle>(); },0);
+	    break;
+	default:
+	    break;
+    }
+}
+
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(long_presses)), main_button_input_cb, NULL);
+
 void on_dev_cb_error(int err)
 {
     printk("on_dev_cb_error: %d\r\n", err);
@@ -201,26 +251,14 @@ int main(void)
     bool do_erase = (dk_get_buttons() & FACTORY_RESET_BUTTON) != 0;
     zigbee_erase_persistent_storage(do_erase);
 
+    g_Battery.setup();
+
     //assign a button for a factory reset procedure
     register_factory_reset_button(FACTORY_RESET_BUTTON);
 
     /* Register callback for handling ZCL commands. */
     auto dev_cb = zbm::tpl_device_cb<
 	zbm::dev_cb_handlers_desc_t{ .error_handler = on_dev_cb_error }
-	//main instance
-	//,zbm::on_set_attribute_value<&on_set_base_config<ld2412_1>>(^^device_ctx_t::ep1, kAttrBaseCfg)
-	//,zbm::on_set_attribute_value<&on_set_light_sense<ld2412_1>>(^^device_ctx_t::ep1, kAttrLightSense)
-	//,zbm::on_set_attribute_value<ld2412_1, &ld2412::Instance::set_still_thresholds_raw>(^^device_ctx_t::ep1, kAttrStillThr)
-	//,zbm::on_set_attribute_value<ld2412_1, &ld2412::Instance::set_move_thresholds_raw >(^^device_ctx_t::ep1, kAttrMoveThr)
-	//,zbm::on_set_attribute_value<ld2412_1, &ld2412::Instance::collect_statistics      >(^^device_ctx_t::ep1, kAttrStatWinSize)
-	//,zbm::on_set_attribute_value<ld2412_1, &ld2412::Instance::switch_bluetooth        >(^^device_ctx_t::ep1, kAttrBT)
-	//aux instance
-	//,zbm::on_set_attribute_value<&on_set_base_config<ld2412_2>>(^^device_ctx_t::ep2, kAttrBaseCfg)
-	//,zbm::on_set_attribute_value<&on_set_light_sense<ld2412_2>>(^^device_ctx_t::ep2, kAttrLightSense)
-	//,zbm::on_set_attribute_value<ld2412_2, &ld2412::Instance::set_still_thresholds_raw>(^^device_ctx_t::ep2, kAttrStillThr)
-	//,zbm::on_set_attribute_value<ld2412_2, &ld2412::Instance::set_move_thresholds_raw >(^^device_ctx_t::ep2, kAttrMoveThr)
-	//,zbm::on_set_attribute_value<ld2412_2, &ld2412::Instance::collect_statistics      >(^^device_ctx_t::ep2, kAttrStatWinSize)
-	//,zbm::on_set_attribute_value<ld2412_2, &ld2412::Instance::switch_bluetooth        >(^^device_ctx_t::ep2, kAttrBT)
     >;
 
     ZB_ZCL_REGISTER_DEVICE_CB(dev_cb);

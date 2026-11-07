@@ -6,7 +6,6 @@
 	chosen {
 		ncs,zigbee-timer = &timer20;
 		zephyr,code-partition = &code_partition;
-		zephyr,console = &uart00;
 	};
 
 	zephyr,user {
