@@ -1,0 +1,13 @@
+/delete-node/ &code_partition;
+&cpuapp_rram {
+	status = "okay";
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		code_partition: partition@0 {
+			label = "image-0";
+			reg = <0xf800 DT_SIZE_K(400)>;
+		};
+	};
+};

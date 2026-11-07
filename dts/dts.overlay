@@ -1,0 +1,39 @@
+#include "partitions.dtsi"
+#include "zigbee_partitions.dtsi"
+#include "buttons.dtsi"
+
+/ {
+	chosen {
+		ncs,zigbee-timer = &timer20;
+		zephyr,code-partition = &code_partition;
+		zephyr,console = &uart00;
+	};
+
+	zephyr,user {
+		io-channels = <&adc 0>;
+		io-channel-names = "battery";
+	};
+
+	aliases {
+	};
+};
+
+
+&adc {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1_4";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <NRF_SAADC_AIN2>; /* P1.06 */
+		zephyr,resolution = <12>;
+	};
+};
+
+&timer20 {
+	status = "okay";
+};

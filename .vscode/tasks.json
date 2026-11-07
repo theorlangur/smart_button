@@ -1,0 +1,43 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Build",
+            "type": "shell",
+            "command": "./h.sh cmake --build build",
+            "group": { "kind": "build" }
+        },
+        {
+            "label": "West Build",
+            "type": "shell",
+            "command": "./build-log.sh",
+            "group": "build"
+        },
+        {
+            "label": "West Build No Log",
+            "type": "shell",
+            "command": "./build-no-log.sh",
+            "group": "build"
+        },
+        {
+            "label": "Flash over JLINK-EDU",
+            "type": "shell",
+            "command": "./h.sh west flash -d build"
+        },
+        {
+            "label": "Flash over JLINK-EDU (Erase)",
+            "type": "shell",
+            "command": "./h.sh west flash -d build --erase"
+        },
+        {
+            "label": "NRFUtil Reset",
+            "type": "shell",
+            "command": "nrfutil device reset"
+        },
+        {
+            "label": "Run VSCode GCC",
+            "type": "shell",
+            "command": "./h.sh code ."
+        }
+    ]
+}
