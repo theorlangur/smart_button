@@ -34,6 +34,7 @@
 		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
 		zephyr,input-positive = <VBATT_AIN_CHAN>; /* P1.06 */
 		zephyr,resolution = <14>;
+		zephyr,oversampling = <4>;
 	};
 };
 
