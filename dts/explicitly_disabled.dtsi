@@ -1,0 +1,20 @@
+
+&uart20 {
+	status = "disabled";
+};
+
+&uart30 {
+	status = "disabled";
+};
+
+&i2c20 {
+	status = "disabled";
+};
+
+&gpio2 {
+	status = "disabled";
+};
+
+&bt_hci_sdc {
+	status = "disabled";
+};

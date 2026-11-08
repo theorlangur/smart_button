@@ -1,6 +1,7 @@
 #include "partitions.dtsi"
 #include "zigbee_partitions.dtsi"
 #include "buttons.dtsi"
+#include "explicitly_disabled.dtsi"
 
 #define VBATT_MEAS_PORT 1
 #define VBATT_MEAS_PIN  6
