@@ -26,8 +26,10 @@
 
 &gpio0 {
 	status = "okay";
+	sense-edge-mask = <0xffff>;
 };
 
 &gpio1 {
 	status = "okay";
+	sense-edge-mask = <0xffff>;
 };

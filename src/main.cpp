@@ -140,9 +140,9 @@ static const struct adc_dt_spec adc_channels[] = {
 static constinit auto g_Battery = zbm::zcl::make_battery_measurements_block<{
     .maxBatteryVoltage = 3600,//mV
     .minBatteryVoltage = 800,//mV
-    .with_regulators = false
+    .with_regulators = false,
+    .disconnect_adc = false
 }>(zb_ep, adc_channels, nullptr);
-//constexpr zb_callback_t update_battery_state_zb = &decltype(g_Battery)::update_zb_callback;
 
 
 #define MAIN_BUTTON            DT_NODELABEL(main_button)
