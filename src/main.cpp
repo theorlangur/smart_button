@@ -30,11 +30,11 @@ using namespace zbm::zcl::literals;
 
 constexpr bool kDebug = false;
 
-constexpr uint32_t kKeepAliveTimeout = 1000*60*30;//30min
+constexpr uint32_t kKeepAliveTimeout = 1000*60*80;//80min
 //constexpr zb_time_t kWakeUpDurationMS = 8 * 1000;
 
-constexpr auto kInitialCheckInInterval = 30_min_to_qs;
-constexpr auto kInitialLongPollInterval = 60_min_to_qs;//this has to be big in order for the device not to perform permanent parent requests
+constexpr auto kInitialCheckInInterval = 60_min_to_qs;
+constexpr auto kInitialLongPollInterval = 70_min_to_qs;//this has to be big in order for the device not to perform permanent parent requests
 
 /**********************************************************************/
 /* Zigbee Declarations and Definitions                                */
@@ -183,7 +183,7 @@ void zboss_signal_handler(zb_bufid_t bufid)
     }							
 }
 
-zbm::timer_ext_t<> g_FactoryResetDoneChecker;
+//zbm::timer_ext_t<> g_FactoryResetDoneChecker;
 /**@brief Callback for button events.
  *
  * @param[in]   button_state  Bitmask containing the state of the buttons.
@@ -192,24 +192,24 @@ zbm::timer_ext_t<> g_FactoryResetDoneChecker;
 static void button_changed(uint32_t button_state, uint32_t has_changed)
 {
     if (FACTORY_RESET_BUTTON & has_changed) {
-	if (FACTORY_RESET_BUTTON & button_state) {
-	    /* Button changed its state to pressed */
-	    auto r = g_FactoryResetDoneChecker.Setup([]{
-		    if (was_factory_reset_done()) {
-			/* The long press was for Factory Reset */
-			return false;
-		    }
-		    return true;
-	    }, 1000);
-		//   if (r != RET_OK)
-		//ultimate_timer_fail();
-	} else {
-	    /* Button changed its state to released */
-	    if (!was_factory_reset_done()) {
-		/* Button released before Factory Reset */
-		g_FactoryResetDoneChecker.Cancel();
-	    }
-	}
+	//if (FACTORY_RESET_BUTTON & button_state) {
+	//    /* Button changed its state to pressed */
+	//    auto r = g_FactoryResetDoneChecker.Setup([]{
+	//	    if (was_factory_reset_done()) {
+	//		/* The long press was for Factory Reset */
+	//		return false;
+	//	    }
+	//	    return true;
+	//    }, 1000);
+	//	//   if (r != RET_OK)
+	//	//ultimate_timer_fail();
+	//} else {
+	//    /* Button changed its state to released */
+	//    if (!was_factory_reset_done()) {
+	//	/* Button released before Factory Reset */
+	//	g_FactoryResetDoneChecker.Cancel();
+	//    }
+	//}
 	check_factory_reset_button(button_state, has_changed);
     }
 }
@@ -268,7 +268,7 @@ int main(void)
 
     err = settings_load();
 
-    zb_set_ed_timeout(ED_AGING_TIMEOUT_64MIN);
+    zb_set_ed_timeout(ED_AGING_TIMEOUT_128MIN);
     zb_set_keepalive_timeout(ZB_MILLISECONDS_TO_BEACON_INTERVAL(kKeepAliveTimeout));
 
     zigbee_configure_sleepy_behavior(true);
