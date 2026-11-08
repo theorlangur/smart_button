@@ -224,10 +224,10 @@ static void main_button_input_cb(struct input_event *evt, void *user_data)
     switch(evt->code)
     {
 	case EP1_CLICK://short press
-	    zigbee_schedule_callback([](uint8_t){ zb_ep.send_cmd<kCmdToggle>(); },0);
+	    zigbee_schedule_callback([](uint8_t){ zb_ep.send_cmd<kCmdToggle, {.response = false}>(); },0);
 	    break;
 	case EP2_CLICK://long press
-	    zigbee_schedule_callback([](uint8_t){ zb_ep_aux.send_cmd<kCmdToggle>(); },0);
+	    zigbee_schedule_callback([](uint8_t){ zb_ep_aux.send_cmd<kCmdToggle, {.response = false}>(); },0);
 	    break;
 	default:
 	    break;
