@@ -1,26 +1,38 @@
 / {
+	zb_dk_buttons: zb_buttons {
+		compatible = "gpio-keys";
+
+		button1: button_1 {
+			gpios = <&gpio0 1 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Button ZB";
+			zephyr,code = <INPUT_KEY_0>;
+		};
+	};
 	all_buttons: buttons {
 		compatible = "gpio-keys";
 
-		/* button1: button_1 { */
-		/* 	gpios = <&gpio0 2 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>; */
-		/* 	label = "Button ZB"; */
-		/* 	zephyr,code = <INPUT_KEY_0>; */
-		/* }; */
 		main_button: button_2 {
 			gpios = <&gpio1 9 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 			label = "Button Ctrl";
-			zephyr,code = <INPUT_KEY_1>;
+			zephyr,code = <INPUT_KEY_5>;
 		};
 	};
 
 	long_presses: longs{
 		compatible = "zephyr,input-longpress";
 		input = <&all_buttons>;
-		input-codes = <INPUT_KEY_1>;
+		input-codes = <INPUT_KEY_5>;
 		short-codes = <INPUT_KEY_A>;
 		long-codes = <INPUT_KEY_X>;
 		long-delay-ms = <1000>;
+	};
+	long_presses_zb: longs_zb{
+		compatible = "zephyr,input-longpress";
+		input = <&zb_dk_buttons>;
+		input-codes = <INPUT_KEY_0>;
+		short-codes = <INPUT_KEY_A>;
+		long-codes = <INPUT_KEY_X>;
+		long-delay-ms = <3000>;
 	};
 };
 

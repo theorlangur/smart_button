@@ -10,7 +10,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/settings/settings.h>
-#include <dk_buttons_and_leds.h>
 #include <zephyr/input/input.h>
 
 #include <ram_pwrdn.h>
@@ -35,6 +34,16 @@ constexpr uint32_t kKeepAliveTimeout = 1000*60*80;//80min
 
 constexpr auto kInitialCheckInInterval = 60_min_to_qs;
 constexpr auto kInitialLongPollInterval = 70_min_to_qs;//this has to be big in order for the device not to perform permanent parent requests
+constexpr zb_time_t kWakeUpLongPoll = 250;
+constexpr zb_time_t kTurboPoll = 10000;
+constexpr zb_time_t kWakeWindowDurationTicks  = ZB_MILLISECONDS_TO_BEACON_INTERVAL(10000);
+
+constexpr auto EP1_CLICK = INPUT_KEY_A;
+constexpr auto EP2_CLICK = INPUT_KEY_X;
+
+constexpr auto ZB_WAKEUP = INPUT_KEY_A;
+constexpr auto ZB_FACTORY_RESET = INPUT_KEY_X;
+
 
 /**********************************************************************/
 /* Zigbee Declarations and Definitions                                */
@@ -46,13 +55,6 @@ static bool g_ZigbeeReady = false;
 
 /* Model number assigned by manufacturer (32-bytes long string). */
 #define INIT_BASIC_MODEL_ID        "SmartButton"
-
-
-/* Button used to enter the Bulb into the Identify mode. */
-#define IDENTIFY_MODE_BUTTON            DK_BTN1_MSK
-
-/* Button to start Factory Reset */
-#define FACTORY_RESET_BUTTON IDENTIFY_MODE_BUTTON
 
 
 /* Device endpoint, used to receive light controlling commands. */
@@ -93,7 +95,7 @@ static constinit device_ctx_t dev_ctx = zbm::const_init_device<device_ctx_t
 	.basic_attr = {
 	    {
 		.zcl_version = ZB_ZCL_VERSION,
-		.power_source = zbm::zcl::basic_min_t::PowerSource::DC,
+		.power_source = zbm::zcl::basic_min_t::PowerSource::Battery,
 	    },
 	    /*.manufacturer =*/ INIT_BASIC_MANUF_NAME,
 	    /*.model =*/ INIT_BASIC_MODEL_ID,
@@ -145,11 +147,6 @@ static constinit auto g_Battery = zbm::zcl::make_battery_measurements_block<{
 }>(zb_ep, adc_channels, nullptr);
 
 
-#define MAIN_BUTTON            DT_NODELABEL(main_button)
-
-#define EP1_CLICK INPUT_KEY_A
-#define EP2_CLICK INPUT_KEY_X
-
 void on_check_in(uint8_t)
 {
     g_Battery.update();
@@ -167,7 +164,7 @@ void on_zigbee_start()
  * @param[in]   bufid   Reference to the Zigbee stack buffer
  *                      used to pass signal.
  */
-void zboss_signal_handler(zb_bufid_t bufid)
+extern "C" void zboss_signal_handler(zb_bufid_t bufid)
 {
         zb_zdo_app_signal_hdr_t *pHdr;
         auto signalId = zb_get_app_signal(bufid, &pHdr);
@@ -183,40 +180,48 @@ void zboss_signal_handler(zb_bufid_t bufid)
     }							
 }
 
-//zbm::timer_ext_t<> g_FactoryResetDoneChecker;
-/**@brief Callback for button events.
- *
- * @param[in]   button_state  Bitmask containing the state of the buttons.
- * @param[in]   has_changed   Bitmask containing buttons that have changed their state.
- */
-static void button_changed(uint32_t button_state, uint32_t has_changed)
+void restore_long_poll_stop_turbo(uint8_t p)
 {
-    if (FACTORY_RESET_BUTTON & has_changed) {
-	//if (FACTORY_RESET_BUTTON & button_state) {
-	//    /* Button changed its state to pressed */
-	//    auto r = g_FactoryResetDoneChecker.Setup([]{
-	//	    if (was_factory_reset_done()) {
-	//		/* The long press was for Factory Reset */
-	//		return false;
-	//	    }
-	//	    return true;
-	//    }, 1000);
-	//	//   if (r != RET_OK)
-	//	//ultimate_timer_fail();
-	//} else {
-	//    /* Button changed its state to released */
-	//    if (!was_factory_reset_done()) {
-	//	/* Button released before Factory Reset */
-	//	g_FactoryResetDoneChecker.Cancel();
-	//    }
-	//}
-	check_factory_reset_button(button_state, has_changed);
+    zb_zdo_pim_turbo_poll_continuous_leave(0);
+    zb_zdo_pim_set_long_poll_interval(kInitialLongPollInterval * 4 * 1000);
+}
+
+static void zb_button_input_cb(struct input_event *evt, void *user_data)
+{
+    printk("zb_button_input_cb: %d; val=%d\r\n", evt->code, evt->value);
+    if (evt->sync == 0 || evt->value == 0) {
+	return;
+    }
+
+    switch(evt->code)
+    {
+	case ZB_WAKEUP://short press
+	    {
+		if (!ZB_JOINED())
+		    return;
+
+		printk("start turbo poll for 10s\r\n");
+		zigbee_schedule_callback([](uint8_t){ 
+			zigbee_schedule_alarm_cancel(restore_long_poll_stop_turbo, ZB_ALARM_ALL_CB);
+			zb_zdo_pim_set_long_poll_interval(kWakeUpLongPoll);
+			zb_zdo_pim_start_turbo_poll_continuous(kTurboPoll);
+			zigbee_schedule_alarm(restore_long_poll_stop_turbo, 0, kWakeWindowDurationTicks);
+		}, 0);
+	    }
+	    break;
+	case ZB_FACTORY_RESET://long press
+	    {
+		printk("factory reset\r\n");
+		zigbee_schedule_callback(zb_bdb_reset_via_local_action,0);
+	    }
+	default:
+	    break;
     }
 }
 
-
 static void main_button_input_cb(struct input_event *evt, void *user_data)
 {
+    printk("main_button_input_cb: %d; val=%d\r\n", evt->code, evt->value);
     if (evt->sync == 0 || evt->value == 0) {
 	return;
     }
@@ -224,9 +229,13 @@ static void main_button_input_cb(struct input_event *evt, void *user_data)
     switch(evt->code)
     {
 	case EP1_CLICK://short press
-	    zigbee_schedule_callback([](uint8_t){ zb_ep.send_cmd<kCmdToggle, {.response = false}>(); },0);
+	    printk("short press\r\n");
+	    zigbee_schedule_callback([](uint8_t){ 
+            zb_ep.send_cmd<kCmdToggle, {.response = false}>(); 
+        },0);
 	    break;
 	case EP2_CLICK://long press
+	    printk("long press\r\n");
 	    zigbee_schedule_callback([](uint8_t){ zb_ep_aux.send_cmd<kCmdToggle, {.response = false}>(); },0);
 	    break;
 	default:
@@ -235,6 +244,7 @@ static void main_button_input_cb(struct input_event *evt, void *user_data)
 }
 
 INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(long_presses)), main_button_input_cb, NULL);
+INPUT_CALLBACK_DEFINE(DEVICE_DT_GET(DT_NODELABEL(long_presses_zb)), zb_button_input_cb, NULL);
 
 void on_dev_cb_error(int err)
 {
@@ -246,15 +256,7 @@ int main(void)
     int err = settings_subsys_init();
     //zbm::g_GlobalErrorHandler = ultimate_zb_fail;
 
-    //configure button handler
-    err = dk_buttons_init(button_changed);
-    bool do_erase = (dk_get_buttons() & FACTORY_RESET_BUTTON) != 0;
-    zigbee_erase_persistent_storage(do_erase);
-
     g_Battery.setup();
-
-    //assign a button for a factory reset procedure
-    register_factory_reset_button(FACTORY_RESET_BUTTON);
 
     /* Register callback for handling ZCL commands. */
     auto dev_cb = zbm::tpl_device_cb<
@@ -276,6 +278,7 @@ int main(void)
 
     zigbee_enable();
 
+    printk("sleeping forever\r\n");
     while (1) {
 	k_sleep(K_FOREVER);
     }
