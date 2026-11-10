@@ -157,6 +157,7 @@ void on_zigbee_start()
     printk("on_zigbee_start\r\n");
     g_ZigbeeReady = true;
     configure_poll_control<{.ep = kEP, .callback_on_check_in = on_check_in, .sleepy_end_device = true}>(dev_ctx.ep1.poll_ctrl);
+    g_Battery.update();
 }
 
 /**@brief Zigbee stack event handler.
