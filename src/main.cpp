@@ -184,7 +184,7 @@ extern "C" void zboss_signal_handler(zb_bufid_t bufid)
 void restore_long_poll_stop_turbo(uint8_t p)
 {
     zb_zdo_pim_turbo_poll_continuous_leave(0);
-    zb_zdo_pim_set_long_poll_interval(kInitialLongPollInterval * 4 * 1000);
+    zb_zdo_pim_set_long_poll_interval(dev_ctx.ep1.poll_ctrl.long_poll_interval * 4 * 1000);
 }
 
 static void zb_button_input_cb(struct input_event *evt, void *user_data)
